@@ -1,0 +1,324 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Chest X-ray AI | Healthcare</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px 16px;
+            font-family: Arial, sans-serif;
+            background: #101827;
+            color: white;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+            text-align: center;
+        }
+
+        h1 {
+            color: #65d6c4;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 25px;
+            margin-top: 25px;
+            border-radius: 15px;
+        }
+
+        input {
+            margin: 20px;
+            max-width: 100%;
+        }
+
+        img {
+            display: none;
+            max-width: 100%;
+            max-height: 350px;
+            margin: 20px auto;
+            border-radius: 10px;
+        }
+
+        button {
+            background: #65d6c4;
+            color: #101827;
+            padding: 13px 22px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #result {
+            font-size: 22px;
+            margin-top: 20px;
+        }
+
+        .notice {
+            color: #fbbf24;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        a {
+            color: #65d6c4;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Chest X-ray AI</h1>
+
+    <p>
+        An educational Computer Vision project
+        exploring medical image classification.
+    </p>
+
+    <div class="card">
+
+        <h2>Upload an X-ray</h2>
+
+        <p>Select a chest X-ray image to explore
+           the model's prediction.</p>
+
+        <input
+            type="file"
+            id="imageInput"
+            accept="image/*"
+        >
+
+        <img id="preview" alt="Selected X-ray preview">
+
+        <br>
+
+        <button id="predictBtn" disabled>
+            Analyse Image
+        </button>
+
+        <p id="status">Loading AI model...</p>
+
+        <div id="result"></div>
+
+    </div>
+
+    <div class="card">
+
+        <h3>About this project</h3>
+
+        <p>
+            This project uses MobileNetV2 and
+            TensorFlow.js to classify chest X-ray
+            images into two dataset categories:
+            Normal and Pneumonia.
+        </p>
+
+        <p class="notice">
+            IMPORTANT: This is a student project,
+            not a medical device. It must not be
+            used to diagnose anything or guide
+            medical decisions. Predictions can
+            be wrong.
+        </p>
+
+    </div>
+
+    <p>
+        <a href="/">Back to Home</a>
+    </p>
+
+</div>
+
+<script>
+
+    let model = null;
+
+    const MODEL_URL =
+        "/chest-xray/model/model.json";
+
+    const imageInput =
+        document.getElementById("imageInput");
+
+    const preview =
+        document.getElementById("preview");
+
+    const predictBtn =
+        document.getElementById("predictBtn");
+
+    const statusText =
+        document.getElementById("status");
+
+    const result =
+        document.getElementById("result");
+
+
+    // Load the trained model
+
+    async function loadModel() {
+
+        try {
+
+            model = await tf.loadLayersModel(
+                MODEL_URL
+            );
+
+            statusText.innerText =
+                "AI model loaded successfully!";
+
+            predictBtn.disabled = false;
+
+        } catch (error) {
+
+            console.error(error);
+
+            statusText.innerText =
+                "Could not load the model. Check the model files.";
+
+        }
+
+    }
+
+
+    // Preview uploaded image
+
+    imageInput.addEventListener(
+        "change",
+        function(event) {
+
+            const file = event.target.files[0];
+
+            if (!file) return;
+
+            if (!file.type.startsWith("image/")) {
+                statusText.innerText =
+                    "Please select an image file.";
+                return;
+            }
+
+            preview.src = URL.createObjectURL(file);
+
+            preview.style.display = "block";
+
+            result.innerHTML = "";
+
+        }
+    );
+
+
+    // Run prediction in the browser
+
+    async function predictImage() {
+
+        if (!model || !preview.complete ||
+            !preview.naturalWidth) return;
+
+        predictBtn.disabled = true;
+
+        statusText.innerText =
+            "Processing image...";
+
+        try {
+
+            const prediction = tf.tidy(() => {
+
+                let tensor = tf.browser.fromPixels(
+                    preview
+                );
+
+                tensor = tf.image.resizeBilinear(
+                    tensor,
+                    [224, 224]
+                );
+
+                tensor = tensor.toFloat();
+
+                tensor = tensor.div(127.5).sub(1);
+
+                tensor = tensor.expandDims(0);
+
+                return model.predict(tensor);
+
+            });
+
+            const values = await prediction.data();
+
+            prediction.dispose();
+
+            const pneumoniaProbability = values[0];
+
+            const normalProbability =
+                1 - pneumoniaProbability;
+
+            const predictedClass =
+                pneumoniaProbability >= 0.5
+                ? "Pneumonia"
+                : "Normal";
+
+            result.innerHTML = `
+                <h2>Model Prediction: ${predictedClass}</h2>
+
+                <p>
+                    Normal score:
+                    ${(normalProbability * 100).toFixed(2)}%
+                </p>
+
+                <p>
+                    Pneumonia score:
+                    ${(pneumoniaProbability * 100).toFixed(2)}%
+                </p>
+
+                <p class="notice">
+                    These are model scores, not
+                    clinical probabilities or a diagnosis.
+                </p>
+            `;
+
+            statusText.innerText =
+                "Prediction completed.";
+
+        } catch (error) {
+
+            console.error(error);
+
+            statusText.innerText =
+                "Prediction failed.";
+
+        }
+
+        predictBtn.disabled = false;
+
+    }
+
+
+    predictBtn.addEventListener(
+        "click",
+        predictImage
+    );
+
+
+    loadModel();
+
+</script>
+
+</body>
+</html>
