@@ -116,3 +116,23 @@ def embedded_files(filename):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
+
+
+from flask import send_from_directory
+
+@app.route("/chest-xray")
+def chest_xray():
+
+    return send_from_directory(
+        "chest-xray",
+        "index.html"
+    )
+
+
+@app.route("/chest-xray/model/<path:filename>")
+def chest_xray_model(filename):
+
+    return send_from_directory(
+        "chest-xray/model",
+        filename
+    )
